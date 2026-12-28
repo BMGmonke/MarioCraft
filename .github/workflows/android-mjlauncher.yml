@@ -42,7 +42,7 @@ jobs:
     name: Build MarioCraft SM64 companion APK (arm64-v8a)
     runs-on: ubuntu-22.04
     env:
-      SM64_ROM_BASE64: \${{ secrets.SM64_ROM_BASE64 }}
+      SM64_ROM_BASE64: ${{ secrets.SM64_ROM_BASE64 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

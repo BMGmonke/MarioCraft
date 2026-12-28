@@ -5732,10 +5732,10 @@ index 000000000..00b6311b2
 +}
 diff --git a/src/pc/mariocraft/mc_lobby.c b/src/pc/mariocraft/mc_lobby.c
 new file mode 100644
-index 000000000..e9858a549
+index 000000000..111111111
 --- /dev/null
 +++ b/src/pc/mariocraft/mc_lobby.c
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,248 @@
 +// MarioCraft multiplayer: everyone's Minecraft in one world.
 +//
 +// Each player has their own hidden Minecraft. When they play SM64 together, the host's Minecraft
@@ -5751,9 +5751,13 @@ index 000000000..e9858a549
 +
 +#include "mariocraft.h"
 +
-+#ifdef _WIN32
++#if defined(_WIN32) || defined(__ANDROID__)
 +
++#ifdef _WIN32
 +#include <windows.h>
++#else
++#define MemoryBarrier() __sync_synchronize()
++#endif
 +#include <stdint.h>
 +#include <stdbool.h>
 +#include <string.h>
@@ -7291,10 +7295,10 @@ index 000000000..d73577df6
 +}
 diff --git a/src/pc/mariocraft/mc_overlay.c b/src/pc/mariocraft/mc_overlay.c
 new file mode 100644
-index 000000000..c795f5a4c
+index 000000000..111111111
 --- /dev/null
 +++ b/src/pc/mariocraft/mc_overlay.c
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,332 @@
 +// MarioCraft: Minecraft's HUD and screens (hotbar, hearts, hunger, inventory, crafting, chests,
 +// chat) drawn on top of SM64, and a cursor for using those screens.
 +//
@@ -7352,16 +7356,25 @@ index 000000000..c795f5a4c
 +
 +// Called every game frame: take Minecraft's newest GUI frame, if it published one.
 +void mc_overlay_poll(void) {
-+#ifdef _WIN32
++#if defined(_WIN32) || defined(__ANDROID__)
 +    if (gMcShm == NULL) {
 +        return;
 +    }
++#if defined(_WIN32)
 +    volatile LONG *ctl = (volatile LONG *) (gMcShm + OFF_OVERLAY_CTL);
 +    if (((uint32_t) *ctl & OVERLAY_DIRTY) == 0) {
 +        return;
 +    }
 +    // Hand Minecraft our old slot back and take the freshly finished one.
 +    LONG old = InterlockedExchange(ctl, (LONG) sFront);
++#else
++    volatile int32_t *ctl = (volatile int32_t *) (gMcShm + OFF_OVERLAY_CTL);
++    if (((uint32_t) *ctl & OVERLAY_DIRTY) == 0) {
++        return;
++    }
++    // Android equivalent of InterlockedExchange: publish our old slot and take the finished one.
++    int32_t old = __atomic_exchange_n(ctl, (int32_t) sFront, __ATOMIC_SEQ_CST);
++#endif
 +    sFront = (int) ((uint32_t) old & 3);
 +
 +    const uint8_t *hdr = gMcShm + OFF_OVERLAY_SLOT_HDR + (uint64_t) sFront * 0x40;

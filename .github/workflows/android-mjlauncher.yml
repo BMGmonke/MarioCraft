@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [android/mjlauncher-port]
   workflow_dispatch:
+    inputs:
+      build_sm64_apk:
+        description: Build the standalone Android companion APK (requires the SM64_ROM_BASE64 secret)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +45,7 @@ jobs:
           if-no-files-found: error
 
   sm64-android:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_sm64_apk }}
     name: Build MarioCraft SM64 companion APK (arm64-v8a)
     runs-on: ubuntu-22.04
     env:
@@ -74,11 +81,21 @@ jobs:
         working-directory: sm64coopdx
         run: make -j2 TOUCH_CONTROLS=1
       - name: Set up Android SDK and NDK
-        uses: android-actions/setup-android@v3
-      - name: Install Android build components
         run: |
+          mkdir -p "$HOME/android-sdk/cmdline-tools"
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip -O "$HOME/android-sdk/tools.zip"
+          unzip -q "$HOME/android-sdk/tools.zip" -d "$HOME/android-sdk/cmdline-tools"
+          mv "$HOME/android-sdk/cmdline-tools/cmdline-tools" "$HOME/android-sdk/cmdline-tools/latest"
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;27.2.12479018"
-          echo "sdk.dir=$ANDROID_SDK_ROOT" > sm64coopdx/platform/local.properties
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "sdk.dir=$ANDROID_HOME" > sm64coopdx/platform/local.properties
       - name: Build arm64 Android APK
         working-directory: sm64coopdx
         run: |
@@ -101,9 +118,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
-      - name: Install NDK
-        run: sdkmanager "ndk;27.2.12479018"
+      - name: Install Android SDK and NDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget unzip
+          mkdir -p "$HOME/android-sdk/cmdline-tools"
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip -O "$HOME/android-sdk/tools.zip"
+          unzip -q "$HOME/android-sdk/tools.zip" -d "$HOME/android-sdk/cmdline-tools"
+          mv "$HOME/android-sdk/cmdline-tools/cmdline-tools" "$HOME/android-sdk/cmdline-tools/latest"
+          export ANDROID_HOME="$HOME/android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Compile Android arm64 IPC object
         run: |
           NDK="$ANDROID_SDK_ROOT/ndk/27.2.12479018"

@@ -73,7 +73,7 @@ final class AndroidPosix {
 			MemorySegment.NULL, bytes, 3, 1, fd, 0L // PROT_READ|PROT_WRITE, MAP_SHARED
 		)).address();
 		if (address == -1L || address == 0L) {
-			(int) CLOSE.invokeExact(fd);
+			CLOSE.invokeExact(fd);
 			return null;
 		}
 		mappingFd = fd;

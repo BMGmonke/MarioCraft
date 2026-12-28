@@ -20,14 +20,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
       - name: Fetch pinned SkyCraft source
         run: |
           git clone https://github.com/chasmlol/SkyCraft.git SkyCraft
           git -C SkyCraft checkout bfcaf178524b92c2cdeb88e4ce0f13ef9ded6f32
       - name: Apply MarioCraft patches
         run: |
-          git -C SkyCraft apply --whitespace=nowarn patches/skycraft.patch
+          git -C SkyCraft apply --whitespace=nowarn "$GITHUB_WORKSPACE/patches/skycraft.patch"
           python3 android/patch-skycraft.py SkyCraft
           cp android/java/AndroidPosix.java SkyCraft/fabric/src/main/java/dev/skycraft/link/AndroidPosix.java
       - name: Build Fabric mod

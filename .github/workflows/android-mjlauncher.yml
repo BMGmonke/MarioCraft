@@ -38,6 +38,64 @@ jobs:
           path: SkyCraft/fabric/build/libs/*.jar
           if-no-files-found: error
 
+  sm64-android:
+    name: Build MarioCraft SM64 companion APK (arm64-v8a)
+    runs-on: ubuntu-22.04
+    env:
+      SM64_ROM_BASE64: \${{ secrets.SM64_ROM_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git python3 libglew-dev libsdl2-dev libz-dev libcurl4-openssl-dev g++ zip unzip
+      - name: Fetch Android-capable SM64 1.5.1 base
+        run: |
+          git clone --branch android --single-branch https://github.com/ManIsCat2/sm64coopdx.git sm64coopdx
+          git -C sm64coopdx checkout 99c8d21abe4d24649b508d0f216c4359ed5d2a7a
+      - name: Apply MarioCraft native patch
+        run: |
+          git -C sm64coopdx apply --3way --whitespace=nowarn "$GITHUB_WORKSPACE/patches/sm64coopdx.patch"
+          sed -i 's|src/pc/mumble include/android_execinfo|src/pc/mumble src/pc/mariocraft include/android_execinfo|' sm64coopdx/Android.mk
+          sed -i 's/^APP_ABI :=.*/APP_ABI := arm64-v8a/' sm64coopdx/platform/app/jni/Application.mk
+      - name: Provide the user's own SM64 ROM
+        run: |
+          if [ -z "$SM64_ROM_BASE64" ]; then
+            echo "::error::Set the SM64_ROM_BASE64 Actions secret to a base64-encoded dump of your own US SM64 ROM."
+            exit 1
+          fi
+          printf '%s' "$SM64_ROM_BASE64" | base64 -d > sm64coopdx/baserom.us.z64
+          echo "9bef1128717f958171a4afac3ed78ee2bb4e86ce  sm64coopdx/baserom.us.z64" | sha1sum -c -
+      - name: Generate game assets
+        working-directory: sm64coopdx
+        run: make -j2 TOUCH_CONTROLS=1
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android build components
+        run: |
+          sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;27.2.12479018"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > sm64coopdx/platform/local.properties
+      - name: Build arm64 Android APK
+        working-directory: sm64coopdx
+        run: |
+          chmod +x platform/gradlew
+          ./platform/gradlew -p platform --no-daemon assembleRelease
+          "$ANDROID_SDK_ROOT/build-tools/33.0.2/apksigner" sign \
+            --key platform/android/key.pk8 \
+            --cert platform/android/certificate.pem \
+            platform/app/build/outputs/apk/release/app-release-unsigned.apk
+          mkdir -p build/us_pc
+          cp platform/app/build/outputs/apk/release/app-release-unsigned.apk build/us_pc/MarioCraft-SM64-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MarioCraft-SM64-Android-arm64
+          path: sm64coopdx/build/us_pc/MarioCraft-SM64-Android.apk
+          if-no-files-found: error
+
   android-ipc:
     name: Compile POSIX IPC layer for Android arm64
     runs-on: ubuntu-latest

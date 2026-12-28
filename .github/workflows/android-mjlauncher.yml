@@ -1,0 +1,56 @@
+name: Android MJLauncher build
+
+on:
+  push:
+    branches: [android/mjlauncher-port]
+  pull_request:
+    branches: [android/mjlauncher-port]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fabric-mod:
+    name: Build Fabric mod with Android POSIX backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Fetch pinned SkyCraft source
+        run: |
+          git clone https://github.com/chasmlol/SkyCraft.git SkyCraft
+          git -C SkyCraft checkout bfcaf178524b92c2cdeb88e4ce0f13ef9ded6f32
+      - name: Apply MarioCraft patches
+        run: |
+          git -C SkyCraft apply --whitespace=nowarn patches/skycraft.patch
+          python3 android/patch-skycraft.py SkyCraft
+          cp android/java/AndroidPosix.java SkyCraft/fabric/src/main/java/dev/skycraft/link/AndroidPosix.java
+      - name: Build Fabric mod
+        working-directory: SkyCraft/fabric
+        run: chmod +x ./gradlew && ./gradlew --no-daemon build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MarioCraft-Fabric-Android-backend
+          path: SkyCraft/fabric/build/libs/*.jar
+          if-no-files-found: error
+
+  android-ipc:
+    name: Compile POSIX IPC layer for Android arm64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Compile Android arm64 IPC object
+        run: |
+          NDK="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
+            -std=c11 -D__ANDROID__ -Wall -Wextra -Werror \
+            -Iandroid/posix -c android/posix/mc_win32_compat.c \
+            -o mc_win32_compat.o

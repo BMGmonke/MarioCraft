@@ -11,16 +11,18 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 
 /**
- * Android POSIX implementation of the shared-memory endpoint used by SkyLink.
+ * Android file-backed mmap endpoint used by SkyLink.
  *
- * <p>The native SM64 companion creates /Local_MarioCraft_v1 with shm_open(0600).
- * Minecraft must run under the same Android UID to open that object.
+ * <p>Android's public NDK does not provide the POSIX shm_open API. The companion
+ * therefore opens the same app-private file path, passed in MARIOCRAFT_SHM_PATH.
+ * Both processes must run under the same Android UID.
  */
 final class AndroidPosix {
 	private static final Arena GLOBAL = Arena.global();
-	private static final MethodHandle SHM_OPEN;
+	private static final MethodHandle OPEN;
 	private static final MethodHandle MMAP;
 	private static final MethodHandle MUNMAP;
 	private static final MethodHandle CLOSE;
@@ -33,8 +35,8 @@ final class AndroidPosix {
 	static {
 		Linker linker = Linker.nativeLinker();
 		SymbolLookup libc = SymbolLookup.libraryLookup("libc.so", GLOBAL);
-		SHM_OPEN = linker.downcallHandle(
-			libc.find("shm_open").orElseThrow(),
+		OPEN = linker.downcallHandle(
+			libc.find("open").orElseThrow(),
 			FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT)
 		);
 		MMAP = linker.downcallHandle(
@@ -58,15 +60,31 @@ final class AndroidPosix {
 	private AndroidPosix() {
 	}
 
+	static String mappingPath() {
+		String explicit = System.getenv("MARIOCRAFT_SHM_PATH");
+		if (explicit != null && !explicit.isBlank()) {
+			return explicit;
+		}
+		String temp = System.getenv("TMPDIR");
+		if (temp == null || temp.isBlank()) {
+			temp = System.getProperty("java.io.tmpdir");
+		}
+		if (temp == null || temp.isBlank()) {
+			throw new IllegalStateException("MJLauncher did not provide an app-private temporary directory");
+		}
+		return Path.of(temp, "mariocraft-shared.bin").toAbsolutePath().toString();
+	}
+
 	static synchronized int openMapping() throws Throwable {
 		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment name = arena.allocateFrom("/Local_MarioCraft_v1", StandardCharsets.UTF_8);
-			return (int) SHM_OPEN.invokeExact(name, 2, 0); // O_RDWR; SM64 creates the object first
+			MemorySegment name = arena.allocateFrom(mappingPath(), StandardCharsets.UTF_8);
+			return (int) OPEN.invokeExact(name, 2, 0); // O_RDWR; native companion creates the file
 		}
 	}
 
 	static synchronized MemorySegment map(int fd, long bytes) throws Throwable {
 		if (mappingAddress != 0) {
+			CLOSE.invokeExact(fd);
 			return MemorySegment.ofAddress(mappingAddress).reinterpret(bytes);
 		}
 		long address = ((MemorySegment) MMAP.invokeExact(
@@ -105,11 +123,11 @@ final class AndroidPosix {
 			return;
 		}
 		try (Arena arena = Arena.ofConfined()) {
-			MemorySegment name = arena.allocateFrom("/Local_MarioCraft_v1_minecraft", StandardCharsets.UTF_8);
-			markerFd = (int) SHM_OPEN.invokeExact(name, 0x42, 0600); // O_RDWR|O_CREAT
+			MemorySegment marker = arena.allocateFrom(mappingPath() + ".minecraft", StandardCharsets.UTF_8);
+			markerFd = (int) OPEN.invokeExact(marker, 0x42, 0600); // O_RDWR|O_CREAT
 		}
 		if (markerFd < 0) {
-			throw new IllegalStateException("shm_open running marker failed");
+			throw new IllegalStateException("open running marker failed");
 		}
 	}
 }

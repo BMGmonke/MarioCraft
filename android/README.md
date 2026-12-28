@@ -51,10 +51,11 @@ two apps already communicate on-device.
 ## Remaining runtime work
 
 1. Implement the MJLauncher-side companion start/stop integration and provide the same mapping path
-   to both processes.
-2. Route Android touch/controller input into SM64 and handle pause/resume/activity lifecycle.
-3. Replace the Windows-only overlay/GPU transfer path with an Android surface or shared-texture
-   path; the current shared-memory transport does not itself display the companion over Minecraft.
+   to both processes. The separate APK still has a different Android UID and cannot use this path.
+2. Verify that Minecraft touch/controller events reach the native input ring and that SM64 consumes
+   them correctly; handle pause/resume and activity lifecycle.
+3. Test the now-enabled Android HUD overlay polling and DJUI texture uploads through the SDL/OpenGL
+   renderer, including scaling, transparency, and frame pacing.
 4. Test protocol version, mapping size, heartbeat, seqlock behavior, rendering, and input on the
    Pixel device.
 5. Install the generated Fabric JAR into the matching Minecraft version/profile in MJLauncher.

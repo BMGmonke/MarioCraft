@@ -727,7 +727,7 @@ new file mode 100644
 index 000000000..f16a27d9c
 --- /dev/null
 +++ b/src/pc/mariocraft/mariocraft.c
-@@ -0,0 +1,2473 @@
+@@ -0,0 +1,2477 @@
 +// MarioCraft link, SM64 side.
 +//
 +// Speaks SkyCraft's shared-memory protocol (version 11, protocol/skycraft_protocol.h in the

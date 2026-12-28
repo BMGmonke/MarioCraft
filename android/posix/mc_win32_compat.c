@@ -15,13 +15,13 @@ static size_t s_last_mapping_size;
 static int mc_posix_name(const wchar_t *wide, char *out, size_t capacity) {
     if (!wide || !out || capacity < 2) { errno = EINVAL; return 0; }
     size_t used = 0; out[used++] = '/';
-    for (size_t i = 0; wide[i] != L'\\0'; ++i) {
+    for (size_t i = 0; wide[i] != L'\0'; ++i) {
         wchar_t ch = wide[i];
-        if (ch == L'\\\\' || ch == L'/') ch = L'_';
+        if (ch == L'\\' || ch == L'/') ch = L'_';
         if (ch > 0x7f || used + 1 >= capacity) { errno = EINVAL; return 0; }
         out[used++] = (char)ch;
     }
-    out[used] = '\\0';
+    out[used] = '\0';
     return used > 1;
 }
 HANDLE MC_CreateFileMappingW(HANDLE file, void *security, DWORD protect,

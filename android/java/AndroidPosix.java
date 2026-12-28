@@ -67,10 +67,7 @@ final class AndroidPosix {
 		}
 		String temp = System.getenv("TMPDIR");
 		if (temp == null || temp.isBlank()) {
-			temp = System.getProperty("java.io.tmpdir");
-		}
-		if (temp == null || temp.isBlank()) {
-			throw new IllegalStateException("MJLauncher did not provide an app-private temporary directory");
+			throw new IllegalStateException("Set MARIOCRAFT_SHM_PATH or TMPDIR for both Minecraft and its companion");
 		}
 		return Path.of(temp, "mariocraft-shared.bin").toAbsolutePath().toString();
 	}
